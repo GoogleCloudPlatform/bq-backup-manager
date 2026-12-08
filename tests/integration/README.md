@@ -31,6 +31,7 @@ worth knowing:
 | `BQBM_BACKUP_DATASET` / `BQBM_BACKUP_BUCKET` | `bqbm_backups` / `<project>-bqbm-backups` | Where the fallback policy sends backups |
 | `BQBM_JUNIT_OUT` | unset | Write a JUnit XML report here |
 | `BQBM_RUN_COMPLETE_TIMEOUT` | `900` | Raise under CI load |
+| `BQBM_WARMUP` | `false` | Discard one dry run first; set when testing straight after a deploy |
 
 No variable has a default that names a real project, organisation, billing
 account or user, and none is committed. This repository is public: supply them

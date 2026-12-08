@@ -1,0 +1,143 @@
+# Continuous integration
+
+| Workflow | Runs on | Credentials | Gate |
+|---|---|---|---|
+| `main.yml` | every pull request | none | lint |
+| `integration.yml` — `unit` | every pull request | none | unit tests |
+| `integration.yml` — `integration` | after maintainer approval | Workload Identity Federation | deploys and tests for real |
+
+## Why the integration job is gated
+
+This repository is public, so the usual advice applies with force: **never let
+untrusted code run with credentials.** Four decisions follow.
+
+**Approval first, test second.** The `integration` job is bound to the
+`integration` GitHub Environment, which has required reviewers. A maintainer
+reads the diff and approves the deployment before the job starts. The test
+result then informs the review; it does not replace reading the code. This is
+what "run the integration test before approving" has to mean when approving is
+also what authorises the run.
+
+**No long-lived credentials.** Authentication is Workload Identity Federation,
+so there are no service account keys. The OIDC provider carries an attribute
+condition that only accepts tokens whose claims name this exact repository.
+
+**No environment detail in the tree.** Which project, region and identity CI
+uses are GitHub Environment **secrets**, not committed values and not plaintext
+variables. Nothing under `tests/`, `scripts/` or `terraform/` names a project,
+organisation, billing account or user; `tests/integration` takes every such
+value from the environment. GitHub masks secret values in logs.
+
+**Fork pull requests are handled explicitly, not implicitly.** GitHub gives
+fork PRs no OIDC token, by design. Rather than reaching for
+`pull_request_target` — which would run base-branch workflow code against fork
+code with credentials attached — a maintainer runs the workflow manually:
+
+> Actions → Integration → Run workflow → ref `refs/pull/<number>/merge`
+
+Same gate, stated out loud.
+
+## Isolation: one stack, serialised
+
+Pull requests queue against a single shared deployment via a concurrency group:
+
+```yaml
+concurrency:
+  group: integration-${{ github.repository }}
+  cancel-in-progress: false
+```
+
+Runs are not cancelled mid-flight, because a half-applied Terraform state is
+worse than a slow queue.
+
+Parallel stacks were considered and rejected. Two things make them expensive:
+the Firestore `(default)` database is a per-project singleton, and the subnet
+CIDR is a fixed `10.0.0.0/28`. Supporting parallelism would mean threading a
+prefix through roughly 25 resource names — with only about nine characters of
+headroom before the 30-character service-account limit — allocating a CIDR per
+stack, and moving Firestore into a shared base stack. A project per run avoids
+all of that but adds project quota, billing and cleanup machinery and turns a
+four-minute run into twenty.
+
+This repository saw thirteen pull requests in three years. Queueing costs
+minutes; a wrong isolation design costs correctness. Revisit if that changes.
+
+Candidate images are tagged `pr-<number>`, so a candidate never overwrites the
+`latest` images the stack is rolled back to. The job restores that baseline on
+exit, pass or fail, so the shared environment never sits on a rejected change.
+
+## Required secrets
+
+Set these on the `integration` environment rather than at repository level, so
+they are reachable only from a job that has passed the approval gate.
+
+| Secret | Shape |
+|---|---|
+| `GCP_PROJECT_ID` | `<project-id>` |
+| `GCP_REGION` | `<region>` |
+| `GCP_BACKUP_BUCKET` | `<bucket-name>` |
+| `GCP_CI_SERVICE_ACCOUNT` | `<name>@<project-id>.iam.gserviceaccount.com` |
+| `GCP_CLOUDBUILD_SERVICE_ACCOUNT` | `<name>@<project-id>.iam.gserviceaccount.com` |
+| `GCP_WIF_PROVIDER` | `projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>` |
+
+## Setting up a CI project
+
+Use a project dedicated to CI, separate from anyone's development sandbox, so
+a public repository's CI cannot reach work in progress.
+
+```bash
+export PROJECT_ID=<project-id>
+export COMPUTE_REGION=<region>
+export REPO=<owner>/<repo>
+
+# Solution prerequisites, from this repository's own scripts.
+./scripts/enable_gcp_apis.sh
+./scripts/prepare_terraform_service_account.sh
+./scripts/prepare_backup_operation_projects_for_terraform.sh "$PROJECT_ID"
+
+gcloud artifacts repositories create docker-repo --repository-format=docker \
+  --location="$COMPUTE_REGION" --project="$PROJECT_ID"
+
+# A build identity: projects created after mid-2024 have no legacy one.
+gcloud iam service-accounts create bqbm-cloudbuild --project="$PROJECT_ID"
+
+# The identity GitHub federates into.
+gcloud iam service-accounts create bqbm-ci --project="$PROJECT_ID"
+
+gcloud iam workload-identity-pools create github \
+  --project="$PROJECT_ID" --location=global
+
+gcloud iam workload-identity-pools providers create-oidc github \
+  --project="$PROJECT_ID" --location=global --workload-identity-pool=github \
+  --issuer-uri="https://token.actions.githubusercontent.com" \
+  --attribute-mapping="google.subject=assertion.sub,attribute.repository=assertion.repository,attribute.repository_owner=assertion.repository_owner" \
+  --attribute-condition="assertion.repository == '${REPO}'"
+
+PROJECT_NUMBER=$(gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)')
+gcloud iam service-accounts add-iam-policy-binding \
+  "bqbm-ci@${PROJECT_ID}.iam.gserviceaccount.com" \
+  --project="$PROJECT_ID" --role=roles/iam.workloadIdentityUser \
+  --member="principalSet://iam.googleapis.com/projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/github/attribute.repository/${REPO}"
+```
+
+The CI identity also needs to act as the Terraform and Cloud Build service
+accounts — `roles/iam.serviceAccountTokenCreator` and
+`roles/iam.serviceAccountUser` on each — and enough project-level access to
+apply the stack.
+
+Two things Terraform does not create, because the solution deliberately leaves
+backup destinations to the data teams (README, "Assumptions"): the backup
+dataset and the bucket named by `GCP_BACKUP_BUCKET`.
+
+Note for an Argolis organisation: `constraints/iam.allowedPolicyMemberDomains`
+does **not** block the `principalSet://` binding above, despite restricting IAM
+members by customer ID. No org-policy exception is needed.
+
+## Why the run begins with a discarded dry run
+
+`BQBM_WARMUP=true`. The first requests through a freshly created Serverless VPC
+connector fail with `403 VPC network mapping unavailable` while routing
+propagates — observed on a CI project's first deployment, where the Tagger
+failed exactly once and every later phase passed. CI always tests straight
+after a deploy, so it always warms up first. Locally it is off by default,
+since an already-running stack does not need it.

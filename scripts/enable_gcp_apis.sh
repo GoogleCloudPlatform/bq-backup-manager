@@ -54,3 +54,14 @@ gcloud services enable vpcaccess.googleapis.com
 
 echo "enabling dns .."
 gcloud services enable dns.googleapis.com
+
+# Without these the first terraform apply fails: the scheduler module has no
+# API to call, and the log sink and Firestore cache have nowhere to write.
+echo "enabling cloudscheduler .."
+gcloud services enable cloudscheduler.googleapis.com
+
+echo "enabling logging .."
+gcloud services enable logging.googleapis.com
+
+echo "enabling datastore .."
+gcloud services enable datastore.googleapis.com
