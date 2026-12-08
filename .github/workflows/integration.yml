@@ -107,6 +107,12 @@ jobs:
 
       - uses: google-github-actions/setup-gcloud@v2
 
+      # The runner image ships gcloud but not terraform.
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.5"
+          terraform_wrapper: false
+
       # scripts/ and the README use their own variable names; derive them from
       # the secrets rather than duplicating the secrets themselves.
       - name: Export deployment variables
