@@ -1,0 +1,171 @@
+# Deploys a change to a real GCP project and runs the integration test against
+# it, so a pull request can be approved on evidence rather than on inspection.
+#
+# Security model, because this is a public repository:
+#
+#   * The credentialed job never runs automatically on untrusted code. It is
+#     bound to the "integration" GitHub Environment, which has required
+#     reviewers, so a maintainer must read the diff and approve before the job
+#     starts. Approval is the gate; the test result then informs the review.
+#   * Authentication is Workload Identity Federation. There are no long-lived
+#     service account keys, and the OIDC provider only accepts tokens whose
+#     claims name this exact repository.
+#   * Which project, region and identity CI uses are all secrets, so no
+#     environment detail reaches the public tree. GitHub masks them in logs.
+#   * Pull requests from forks get no OIDC token from GitHub at all, by design.
+#     For those, a maintainer runs this workflow manually with workflow_dispatch
+#     after reading the diff. Same gate, stated explicitly.
+#
+# Isolation: a single shared stack, serialised by the concurrency group below.
+# Parallel stacks in one project are not possible without substantial change --
+# the Firestore (default) database is a per-project singleton and the subnet
+# CIDR is fixed -- and this repository's traffic does not justify that work.
+# Queued runs cost minutes; a wrong isolation design costs correctness.
+#
+# The deploy steps call the repository's own scripts/ and terraform/, so this
+# exercises the documented deployment path rather than a parallel one.
+
+name: Integration
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Ref to test (for fork PRs, use refs/pull/<number>/merge)"
+        required: true
+        default: main
+
+# One deployment, one tester. Later runs queue rather than racing for the same
+# stack. Queued runs are not cancelled: a half-applied Terraform state is worse
+# than a slow queue.
+concurrency:
+  group: integration-${{ github.repository }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  # Runs for everyone, including forks, with no credentials. Catches the
+  # cheapest class of breakage before anyone is asked to approve anything.
+  unit:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.inputs.ref || github.ref }}
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+
+      - name: mvn install
+        working-directory: services
+        run: mvn --batch-mode install
+
+  integration:
+    name: Integration test
+    needs: unit
+    runs-on: ubuntu-latest
+    # The approval gate. Nothing below runs until a maintainer approves the
+    # deployment in the GitHub UI.
+    environment: integration
+    permissions:
+      contents: read
+      id-token: write # mint the OIDC token for Workload Identity Federation
+    env:
+      BQBM_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+      BQBM_COMPUTE_REGION: ${{ secrets.GCP_REGION }}
+      BQBM_DATA_REGION: ${{ secrets.GCP_REGION }}
+      BQBM_BACKUP_BUCKET: ${{ secrets.GCP_BACKUP_BUCKET }}
+      BQBM_JUNIT_OUT: ${{ github.workspace }}/integration-results.xml
+      # CI runners contend for the same shared stack and the GCS export path is
+      # asynchronous, so allow longer than the local default.
+      BQBM_RUN_COMPLETE_TIMEOUT: "1500"
+      # The test always runs straight after a deploy here, and a connector
+      # created moments ago rejects the first requests through it.
+      BQBM_WARMUP: "true"
+      # Tag candidates per pull request so a candidate never overwrites the
+      # images the stack is rolled back to.
+      BQBM_IMAGE_TAG: pr-${{ github.event.pull_request.number || github.run_id }}
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.inputs.ref || github.ref }}
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_CI_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      # scripts/ and the README use their own variable names; derive them from
+      # the secrets rather than duplicating the secrets themselves.
+      - name: Export deployment variables
+        run: |
+          registry="${BQBM_COMPUTE_REGION}-docker.pkg.dev/${BQBM_PROJECT_ID}/docker-repo"
+          {
+            echo "PROJECT_ID=${BQBM_PROJECT_ID}"
+            echo "COMPUTE_REGION=${BQBM_COMPUTE_REGION}"
+            echo "DATA_REGION=${BQBM_DATA_REGION}"
+            echo "DOCKER_REPO_NAME=docker-repo"
+            echo "TF_SA=bq-backup-mgr-terraform"
+            echo "BUCKET_NAME=${BQBM_PROJECT_ID}-bq-backup-mgr"
+            echo "DISPATCHER_IMAGE=${registry}/bqsm-dispatcher-service:${BQBM_IMAGE_TAG}"
+            echo "CONFIGURATOR_IMAGE=${registry}/bqsm-configurator-service:${BQBM_IMAGE_TAG}"
+            echo "SNAPSHOTER_BQ_IMAGE=${registry}/bqsm-snapshoter-bq-service:${BQBM_IMAGE_TAG}"
+            echo "SNAPSHOTER_GCS_IMAGE=${registry}/bqsm-snapshoter-gcs-service:${BQBM_IMAGE_TAG}"
+            echo "TAGGER_IMAGE=${registry}/bqsm-tagger-service:${BQBM_IMAGE_TAG}"
+          } >> "$GITHUB_ENV"
+
+      - name: Build service images
+        env:
+          CLOUDBUILD_SERVICE_ACCOUNT: ${{ secrets.GCP_CLOUDBUILD_SERVICE_ACCOUNT }}
+        run: ./scripts/deploy_services_cloudbuild.sh
+
+      - name: Render Terraform variables
+        run: tests/integration/render_tfvars.sh "${RUNNER_TEMP}/stack.tfvars"
+
+      - name: Deploy
+        run: |
+          terraform -chdir=terraform init -reconfigure -input=false \
+            -backend-config="bucket=${BUCKET_NAME}" \
+            -backend-config="prefix=terraform-state" \
+            -backend-config="impersonate_service_account=${TF_SA}@${PROJECT_ID}.iam.gserviceaccount.com"
+          terraform -chdir=terraform apply -auto-approve -input=false \
+            -var-file="${RUNNER_TEMP}/stack.tfvars"
+
+      # Stale fixtures from an earlier run are still in scan scope and would
+      # skew the dispatched-table counts, which looks like a product failure.
+      - name: Reset fixtures
+        run: |
+          tests/integration/teardown.sh --artifacts
+          tests/integration/seed.sh
+
+      - name: Run integration test
+        run: tests/integration/run_integration_test.sh
+
+      - name: Publish results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: integration-results
+          path: integration-results.xml
+
+      # Put the shared stack back on the last merged images, so it never sits
+      # on a rejected candidate and misleads the next run.
+      - name: Restore baseline images
+        if: always()
+        run: |
+          BQBM_IMAGE_TAG=latest \
+            tests/integration/render_tfvars.sh "${RUNNER_TEMP}/baseline.tfvars"
+          terraform -chdir=terraform apply -auto-approve -input=false \
+            -var-file="${RUNNER_TEMP}/baseline.tfvars"

@@ -349,6 +349,17 @@ echo "================================================================"
 
 preflight || exit 1
 
+# Prime the network path before anything is asserted. See BQBM_WARMUP in
+# config.sh: a connector created moments ago rejects the first requests through
+# it, and that must not be reported as a product failure.
+if [[ "${BQBM_WARMUP}" == "true" ]]; then
+  echo
+  echo "warm-up: discarding one dry run so a cold VPC connector cannot fail the suite"
+  _warmup_mark=$(trigger_run false true)
+  await_run "-D" "${_warmup_mark}" >/dev/null 2>&1 || true
+  await_completion "${RUN_ID}" >/dev/null 2>&1 || true
+fi
+
 has_phase health && phase_health
 has_phase scope  && phase_scope
 has_phase backup && phase_backup

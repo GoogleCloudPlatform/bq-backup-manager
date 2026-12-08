@@ -25,10 +25,23 @@ set -e
 
 cd services
 
+# Projects created after mid-2024 have no legacy Cloud Build service account,
+# and a submit that names none is rejected before the build starts. Set
+# CLOUDBUILD_SERVICE_ACCOUNT to the account builds should run as; a build
+# account also needs its own logs bucket, hence the buckets behaviour flag.
+SA_ARGS=()
+if [[ -n "${CLOUDBUILD_SERVICE_ACCOUNT:-}" ]]; then
+  SA_ARGS=(
+    --service-account "projects/${PROJECT_ID}/serviceAccounts/${CLOUDBUILD_SERVICE_ACCOUNT}"
+    --default-buckets-behavior regional-user-owned-bucket
+  )
+fi
+
 gcloud builds submit \
 --project $PROJECT_ID \
 --region $COMPUTE_REGION \
 --config cloudbuild.yaml \
+"${SA_ARGS[@]}" \
 --substitutions _DISPATCHER_IMAGE=${DISPATCHER_IMAGE},_CONFIGURATOR_IMAGE=${CONFIGURATOR_IMAGE},_SNAPSHOTER_BQ_IMAGE=${SNAPSHOTER_BQ_IMAGE},_SNAPSHOTER_GCS_IMAGE=${SNAPSHOTER_GCS_IMAGE},_TAGGER_IMAGE=${TAGGER_IMAGE}
 
 
