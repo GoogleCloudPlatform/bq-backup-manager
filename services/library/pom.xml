@@ -54,7 +54,6 @@
         <dependency>
             <groupId>com.google.protobuf</groupId>
             <artifactId>protobuf-java</artifactId>
-            <version>3.20.3</version>
         </dependency>
 
 
@@ -63,10 +62,16 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-web</artifactId>
         </dependency>
+        <!--
+          Pinned deliberately above the Spring Boot BOM, which still supplies
+          3.17.0. GHSA uncontrolled-recursion in commons-lang3 is fixed in
+          3.18.0, so letting the BOM manage this one would leave the advisory
+          open. Drop the pin once the managed version catches up.
+        -->
         <dependency>
             <groupId>org.apache.commons</groupId>
             <artifactId>commons-lang3</artifactId>
-            <version>3.12.0</version>
+            <version>3.22.0</version>
         </dependency>
         <dependency>
             <groupId>junit</groupId>
@@ -97,7 +102,7 @@
         <dependency>
             <groupId>com.google.cloud.functions</groupId>
             <artifactId>functions-framework-api</artifactId>
-            <version>1.0.4</version>
+            <version>1.1.4</version>
             <scope>provided</scope>
         </dependency>
         <dependency>
@@ -107,18 +112,22 @@
         <dependency>
             <groupId>com.google.apis</groupId>
             <artifactId>google-api-services-cloudresourcemanager</artifactId>
-            <version>v3-rev20220828-2.0.0</version>
+            <version>v3-rev20261115-2.9.2</version>
         </dependency>
         <dependency>
             <groupId>com.google.apis</groupId>
+            <!--
+              Stays on the v1 generated client. v2 moves the generated package
+              from com.google.api.services.iam.v1 to .v2, which is an API
+              migration rather than a version bump.
+            -->
             <artifactId>google-api-services-iam</artifactId>
-            <version>v1-rev20220509-1.32.1</version>
+            <version>v1-rev20261125-2.9.2</version>
         </dependency>
 
         <dependency>
             <groupId>org.mockito</groupId>
             <artifactId>mockito-core</artifactId>
-            <version>5.10.0</version>
             <scope>test</scope>
         </dependency>
 
@@ -126,17 +135,15 @@
         <dependency>
             <groupId>org.slf4j</groupId>
             <artifactId>slf4j-api</artifactId>
-            <version>1.7.36</version>
         </dependency>
         <dependency>
             <groupId>net.logstash.logback</groupId>
             <artifactId>logstash-logback-encoder</artifactId>
-            <version>7.2</version>
+            <version>9.0</version>
         </dependency>
         <dependency>
             <groupId>ch.qos.logback</groupId>
             <artifactId>logback-classic</artifactId>
-            <version>1.4.14</version>
         </dependency>
         <!-- End Logging dependencies -->
 
