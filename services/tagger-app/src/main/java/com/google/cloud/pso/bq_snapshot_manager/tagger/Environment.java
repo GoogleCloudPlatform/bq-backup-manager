@@ -25,17 +25,12 @@ public class Environment {
     public TaggerConfig toConfig (){
         return new TaggerConfig(
                 getProjectId(),
-                getTagTemplateId(),
                 getApplicationName()
         );
     }
 
     public String getProjectId(){
         return Utils.getConfigFromEnv("PROJECT_ID", true);
-    }
-
-    public String getTagTemplateId(){
-        return Utils.getConfigFromEnv("TAG_TEMPLATE_ID", true);
     }
 
     public String getGcsFlagsBucket(){

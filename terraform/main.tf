@@ -213,10 +213,6 @@ module "cloud-run-configurator" {
       name = "BACKUP_POLICY_JSON",
       value = jsonencode(var.fallback_policy)
     },
-    {
-      name = "BACKUP_TAG_TEMPLATE_ID",
-      value = module.data-catalog.tag_template_id
-    }
   ]
   )
 
@@ -284,10 +280,6 @@ module "cloud-run-tagger" {
 
   # Use the common variables.tf in addition to specific variables.tf for this service
   environment_variables = concat(local.common_cloud_run_variables, [
-    {
-      name = "TAG_TEMPLATE_ID",
-      value = module.data-catalog.tag_template_id,
-    },
   ]
   )
 
@@ -395,13 +387,6 @@ module "cloud-scheduler" {
   scheduler_name = lookup(var.schedulers[count.index], "name")
   cron_expression = lookup(var.schedulers[count.index], "cron")
   payload = lookup(var.schedulers[count.index], "payload")
-}
-
-module "data-catalog" {
-  source = "./modules/data-catalog"
-  project = var.project
-  region = var.data_region
-  tagTemplateUsers = [module.iam.sa_tagger_email]
 }
 
 module "async-gcs-snapshoter" {

@@ -25,9 +25,6 @@ gcloud services enable cloudresourcemanager.googleapis.com
 echo "enabling iam .."
 gcloud services enable iam.googleapis.com
 
-echo "enabling datacatalog .."
-gcloud services enable datacatalog.googleapis.com
-
 echo "enabling artifactregistry .."
 gcloud services enable artifactregistry.googleapis.com
 

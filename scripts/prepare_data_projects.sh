@@ -38,10 +38,6 @@ do
     --member="serviceAccount:${SA_CONFIGURATOR_EMAIL}" \
     --role="roles/bigquery.metadataViewer"
 
-  gcloud projects add-iam-policy-binding "${project}" \
-    --member="serviceAccount:${SA_CONFIGURATOR_EMAIL}" \
-    --role="roles/datacatalog.viewer"
-
   echo "Preparing BQ Snapshoter SA permissions on data project ${project} .."
 
   # BigQuery Snapshoter needs to create snapshot jobs and read table data
@@ -65,11 +61,6 @@ do
   # Tagger roles
 
   echo "Preparing Tagger SA permissions on data project ${project} .."
-
-  # Provides access to modify tags on Google Cloud assets for BigQuery
-  gcloud projects add-iam-policy-binding "${project}" \
-     --member="serviceAccount:${SA_TAGGER_EMAIL}" \
-     --role="roles/datacatalog.tagEditor"
 
   # to lookup meta data (e.g. tags)
   gcloud projects add-iam-policy-binding "${project}" \

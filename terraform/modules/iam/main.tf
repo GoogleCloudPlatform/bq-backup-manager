@@ -102,13 +102,6 @@ role    = "roles/datastore.user"
 member  = "serviceAccount:${google_service_account.sa_configurator.email}"
 }
 
-// read backup policies when using data catalog as backend
-resource "google_project_iam_member" "sa_configurator_datacatalog_viewer" {
-  project = var.project
-  role    = "roles/datacatalog.viewer"
-  member  = "serviceAccount:${google_service_account.sa_configurator.email}"
-}
-
 #### Configurator Tasks SA Permissions ###
 resource "google_service_account_iam_member" "sa_configurator_account_user_sa_configurator_tasks" {
   service_account_id = google_service_account.sa_configurator.name
@@ -140,12 +133,6 @@ resource "google_project_iam_member" "sa_tagger_datastore_user" {
 project = var.project
 role    = "roles/datastore.user"
 member  = "serviceAccount:${google_service_account.sa_tagger.email}"
-}
-
-resource "google_project_iam_member" "sa_tagger_datacatalog_viewer" {
-  project = var.project
-  role    = "roles/datacatalog.viewer"
-  member  = "serviceAccount:${google_service_account.sa_tagger.email}"
 }
 
 #### Tagger Tasks SA Permissions ###
