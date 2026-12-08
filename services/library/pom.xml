@@ -74,6 +74,18 @@
             <version>4.13.2</version>
             <scope>test</scope>
         </dependency>
+        <!--
+          The tests in this module are JUnit 4. spring-boot-starter-test brings
+          JUnit 5 and deliberately excludes the vintage engine, so without this
+          the JUnit Platform provider finds no tests and surefire reports
+          "Tests run: 0" while the build stays green. Version is managed by the
+          spring-boot-dependencies BOM.
+        -->
+        <dependency>
+            <groupId>org.junit.vintage</groupId>
+            <artifactId>junit-vintage-engine</artifactId>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>com.google.cloud</groupId>
             <artifactId>google-cloud-pubsub</artifactId>
@@ -129,5 +141,23 @@
         <!-- End Logging dependencies -->
 
     </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <!--
+                      This module is the only one with tests, and they are the
+                      project's entire unit test suite. Fail the build rather
+                      than report "Tests run: 0" if the provider ever stops
+                      discovering them again.
+                    -->
+                    <failIfNoTests>true</failIfNoTests>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
 
 </project>
