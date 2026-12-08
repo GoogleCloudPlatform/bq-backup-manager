@@ -31,7 +31,6 @@ public class Environment {
                 getProjectId(),
                 getBqSnapshoterOutputTopic(),
                 getGCSSnapshoterOutputTopic(),
-                getBackupTagTemplateId(),
                 getApplicationName()
         );
     }
@@ -56,7 +55,6 @@ public class Environment {
 
     public String getGCSSnapshoterOutputTopic() { return Utils.getConfigFromEnv("SNAPSHOTER_GCS_OUTPUT_TOPIC", true); }
 
-    public String getBackupTagTemplateId() { return Utils.getConfigFromEnv("BACKUP_TAG_TEMPLATE_ID", true); }
 
     public String getGcsFlagsBucket(){
         return Utils.getConfigFromEnv("GCS_FLAGS_BUCKET", true);

@@ -447,7 +447,7 @@ Terraform needs to deploy resources to the backup projects where the backup oper
 sinks that send notifications to the Tagger once a backup operation has completed.
 
 By default, all projects listed in the `backup_operation_project` field in the fallback policy will be automatically included.
-However, for additional backup projects such as the ones defined in external configuration (i.e. table backup policy tags),
+However, for additional backup projects such as the ones defined in external configuration (i.e. table-level backup policies),
 or if you want to use the default source tables projects, one must add them to the below list.
 
 ```
@@ -542,7 +542,7 @@ PS:
 * Update the SA emails if the default names have been changed in Terraform
 * If you have tables to be backed-up in the host project, run the above script and include the host project in the list
 * For data projects, use the same projects listed in all the `include lists` in the Terraform variable `schedulers`
-* For backup storage projects, use the same projects listed in all the `backup_storage_project` fields in the Terraform variable `fallback_policy` and in the manually attached backup tag-templates.
+* For backup storage projects, use the same projects listed in all the `backup_storage_project` fields in the Terraform variable `fallback_policy` and in the manually attached table-level backup policies.
 * For backup operation projects, use the same projects listed in:
   * All the `backup_operation_project` fields in the Terraform variable `fallback_policy`
   * Source tables projects in all inclusion lists in the BigQuery Scan scope (if you're not explicitly setting the `backup_operation_project` field)

@@ -94,7 +94,6 @@ public class ConfiguratorTest {
                 "test-project",
                 "test-bqSnapshoterTopic",
                 "test-gcsSnapshoterTopic",
-                "test-templateId",
                 "bq_backup_manager"
         );
 
@@ -316,7 +315,6 @@ public class ConfiguratorTest {
                 "test-project",
                 "test-bqSnapshoterTopic",
                 "test-gcsSnapshoterTopic",
-                "test-templateId",
                 "bq_backup_manager"
         );
 
