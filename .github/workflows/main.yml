@@ -15,6 +15,10 @@ name: CI
 
 on: [pull_request]
 
+# Reading the tree is all the linter needs.
+permissions:
+  contents: read
+
 jobs:
   lint:
     runs-on: ubuntu-latest
@@ -24,8 +28,10 @@ jobs:
       # Checkout the code base #
       ##########################
       - name: Checkout Code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # Nothing here pushes, so do not leave the job token in .git/config.
+          persist-credentials: false
           # super-linter resolves the commit under test against local history
           # and aborts on a shallow clone with
           # "The GITHUB_SHA reference doesn't exist".
@@ -41,7 +47,7 @@ jobs:
         # Sources in this repository are formatted with 1.27.0, so raise this
         # and reformat together. github/super-linter is the old name for the
         # same action.
-        uses: super-linter/super-linter@v7.4.0
+        uses: super-linter/super-linter@12150456a73e248bdc94d0794898f94e23127c88 # v7.4.0
         env:
           VALIDATE_ALL_CODEBASE: true
           VALIDATE_GOOGLE_JAVA_FORMAT: true
