@@ -15,7 +15,9 @@ BQBM_PROJECT_ID=my-project tests/integration/run_integration_test.sh
 ```
 
 Roughly four minutes, most of it waiting for the log sink that feeds the
-reporting views.
+reporting views. It needs a deployment to run against; it does not create one.
+CI deploys a stack per run and destroys it afterwards (`.github/CI.md`), which
+takes the run from four minutes to around 50.
 
 ## Configuration
 
@@ -31,6 +33,7 @@ worth knowing:
 | `BQBM_BACKUP_DATASET` / `BQBM_BACKUP_BUCKET` | `bqbm_backups` / `<project>-bqbm-backups` | Where the fallback policy sends backups |
 | `BQBM_JUNIT_OUT` | unset | Write a JUnit XML report here |
 | `BQBM_RUN_COMPLETE_TIMEOUT` | `900` | Raise under CI load |
+| `BQBM_STATE_BUCKET` / `BQBM_STATE_PREFIX` | `<project>-bq-backup-mgr` / `terraform-state` | Terraform state `destroy_stack.sh` operates on; must match the deploy |
 | `BQBM_WARMUP` | `false` | Discard one dry run first; set when testing straight after a deploy |
 
 No variable has a default that names a real project, organisation, billing
@@ -122,6 +125,53 @@ Run `teardown.sh` whenever the fixture matrix changes. Stale tables left in the
 test datasets are still in scan scope, so they skew the dispatched-table counts
 and the resulting failure looks like a product bug rather than leftover state.
 
+Fixtures are not part of the stack, which matters now that CI destroys the
+stack after every run: `seed.sh` creates its datasets directly, and the backup
+dataset and bucket are outside the solution by design. All of it outlives a
+`destroy_stack.sh`, so `teardown.sh` is still the thing that resets it.
+
+## Destroying a stack
+
+`destroy_stack.sh` removes the deployment, and is what CI runs after every run
+so nothing idles between them:
+
+```bash
+BQBM_PROJECT_ID=my-project tests/integration/destroy_stack.sh [tfvars-path]
+```
+
+Without a tfvars path it renders a temporary one from the environment, the same
+way the deploy does. Running it against a project with nothing deployed is a
+no-op.
+
+It empties the policies and flags buckets first. Both are created with
+`force_destroy = false` on purpose — a real deployment must not be able to lose
+its backup policies to a stray destroy — so Terraform refuses to delete them
+while they hold objects, and after a run both hold some. The emptying is done
+as the Terraform service account, so it needs no permission beyond the
+impersonation the deploy already requires.
+
+The deployment also has to have been applied with
+`results_dataset_deletion_protection = false`, which `stack.tfvars.tpl` sets.
+It defaults to true, which protects the results dataset and the run-history log
+table, and Terraform reads it at destroy time from what the apply recorded in
+state. A stack deployed with the default cannot be destroyed until it is
+re-applied with the flag off.
+
+## Diagnostics from a failed run
+
+The reporting views live in the stack, so destroying it erases the evidence.
+`collect_diagnostics.sh` writes the last runs from `v_run_summary_counts`,
+every row of `v_errors_non_retryable` and the per-table detail of the most
+recent run to a file:
+
+```bash
+BQBM_PROJECT_ID=my-project tests/integration/collect_diagnostics.sh /tmp/diag.txt
+```
+
+CI runs it when the test fails and uploads the file with the JUnit report. It
+is best effort and always exits 0: a diagnostic that fails the build replaces
+the failure you were investigating with one of its own.
+
 ## Standing up an environment to test against
 
 The test needs a deployment; it does not create one. Use the repository's own
@@ -150,3 +200,5 @@ Two steps Terraform does not cover: the backup destination dataset and bucket
 your fallback policy points at (`BQBM_BACKUP_DATASET`, `BQBM_BACKUP_BUCKET`),
 which are intentionally outside the solution (README, "Assumptions"), and the
 Firestore TTL policy from the README's "Manual Deployment" section.
+
+`tests/integration/destroy_stack.sh` takes it down again when you are done.

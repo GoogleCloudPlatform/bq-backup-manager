@@ -17,6 +17,12 @@
 resource "google_project_service" "firestore" {
   project = var.project
   service = "firestore.googleapis.com"
+
+  # Leave the API on when the stack is destroyed. Re-enabling it is not
+  # instantaneous, so a destroy followed by an apply -- which is what every
+  # integration run does -- would race the database creation below against API
+  # enablement propagation.
+  disable_on_destroy = false
 }
 
 resource "google_firestore_database" "datastore_mode_database" {
@@ -26,6 +32,12 @@ resource "google_firestore_database" "datastore_mode_database" {
 
   location_id = var.region
   type        = "DATASTORE_MODE"
+
+  # Do not remove. The provider default is "ABANDON", which drops the database
+  # from Terraform state but leaves it in the project, so the next apply fails
+  # because "(default)" already exists. Only "DELETE" makes destroy-then-apply
+  # work, and that is the cycle every integration run performs.
+  deletion_policy = "DELETE"
 
   depends_on = [google_project_service.firestore]
 }

@@ -4,7 +4,7 @@
 |---|---|---|---|
 | `main.yml` | every pull request | none | lint |
 | `integration.yml` — `unit` | every pull request | none | unit tests |
-| `integration.yml` — `integration` | after maintainer approval | Workload Identity Federation | deploys and tests for real |
+| `integration.yml` — `integration` | after maintainer approval | Workload Identity Federation | deploys, tests, then destroys, for real |
 
 ## Why the integration job is gated
 
@@ -48,10 +48,54 @@ blocked the integration test for all the others, and Dependabot produces those
 faster than anyone approves them. Labelling also puts the decision "is this
 worth deploying" in the right place.
 
-## Isolation: one stack, serialised
+## Lifecycle: deploy, test, destroy
 
-Labelled pull requests queue against a single shared deployment via a
-concurrency group scoped to the deploying job:
+Every run builds the stack from nothing and destroys it again. Expect roughly
+50-55 minutes, against 35 for the incremental apply this replaces: a full
+apply and a full destroy both take considerably longer than a diff, and the
+Serverless VPC connector alone is several minutes in each direction. What the
+extra time buys:
+
+**No idle cost.** The Serverless VPC connector is the expensive part of an idle
+stack, around $15 a month for two always-on instances. Between runs the project
+now holds none.
+
+**A real first-time deployment every run.** An apply onto a stack that has been
+alive for months only exercises the diff. A broken module, an API nobody
+enabled, a resource ordering that happens to work once things exist — all of it
+is invisible to an incremental apply and fails a clean one.
+
+**Diagnostics outlive the stack.** The reporting views are destroyed with it, so
+a failed run dumps `v_run_summary_counts`, `v_errors_non_retryable` and
+`v_audit_log_by_table` into the uploaded artifact first. The JUnit report says
+which assertion failed; that file says why.
+
+Three things make a destroy possible at all, and all three are deliberate:
+
+* The policies and flags buckets keep `force_destroy = false`, so a deployment
+  can never lose its backup policies to a stray destroy.
+  `tests/integration/destroy_stack.sh` empties them itself, as the Terraform
+  service account, immediately before each attempt.
+* `results_dataset_deletion_protection` defaults to **true**, protecting the
+  results dataset and the run-history log table. Only
+  `tests/integration/stack.tfvars.tpl` sets it to false. Terraform reads it at
+  destroy time from what the apply recorded in state, so it has to be set for
+  the deploy too, not just the destroy.
+* The Firestore database is created with `deletion_policy = "DELETE"`. The
+  provider default, `ABANDON`, drops it from state but leaves it in the
+  project, and the next apply then fails because `(default)` already exists.
+
+### Keeping a stack for triage
+
+Apply the **`keep-stack`** label to the pull request and the destroy step is
+skipped, leaving the deployment up to inspect. Remove the label afterwards and
+re-run, or run `tests/integration/destroy_stack.sh` by hand — a retained stack
+bills until somebody deals with it.
+
+## Isolation: one stack at a time, serialised
+
+Labelled pull requests queue against the deployment slot via a concurrency
+group scoped to the deploying job:
 
 ```yaml
     concurrency:
@@ -61,7 +105,7 @@ concurrency group scoped to the deploying job:
 
 It sits on the job rather than the workflow so the credential-free `unit` job
 never waits behind a deployment. Runs are not cancelled mid-flight, because a
-half-applied Terraform state is worse than a slow queue.
+half-applied or half-destroyed Terraform state is worse than a slow queue.
 
 Parallel stacks were considered and rejected. Two things make them expensive:
 the Firestore `(default)` database is a per-project singleton, and the subnet
@@ -69,15 +113,14 @@ CIDR is a fixed `10.0.0.0/28`. Supporting parallelism would mean threading a
 prefix through roughly 25 resource names — with only about nine characters of
 headroom before the 30-character service-account limit — allocating a CIDR per
 stack, and moving Firestore into a shared base stack. A project per run avoids
-all of that but adds project quota, billing and cleanup machinery and turns a
-four-minute run into twenty.
+all of that but adds project quota, billing and cleanup machinery.
 
 This repository saw thirteen pull requests in three years. Queueing costs
 minutes; a wrong isolation design costs correctness. Revisit if that changes.
 
-Candidate images are tagged `pr-<number>`, so a candidate never overwrites the
-`latest` images the stack is rolled back to. The job restores that baseline on
-exit, pass or fail, so the shared environment never sits on a rejected change.
+Images are tagged `pr-<number>` rather than `latest`, so the images a run
+deploys are the ones it built, and they can still be identified in Artifact
+Registry after the stack they ran on is gone.
 
 ## Required secrets
 
