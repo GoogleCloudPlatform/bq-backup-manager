@@ -29,6 +29,9 @@ export BQBM_DATA_REGION="${BQBM_DATA_REGION:-europe-west1}"
 
 export BQBM_RESULTS_DATASET="${BQBM_RESULTS_DATASET:-bq_backup_manager}"
 export BQBM_POLICIES_BUCKET="${BQBM_POLICIES_BUCKET:-${BQBM_PROJECT_ID}-bq-backup-manager-policies}"
+# Only destroy_stack.sh needs this one: the services write flag files to it, and
+# a bucket with objects in it blocks a terraform destroy.
+export BQBM_FLAGS_BUCKET="${BQBM_FLAGS_BUCKET:-${BQBM_PROJECT_ID}-bq-backup-manager-flags}"
 export BQBM_DISPATCHER_TOPIC="${BQBM_DISPATCHER_TOPIC:-dispatcher_topic}"
 
 export BQBM_SERVICE_DISPATCHER="${BQBM_SERVICE_DISPATCHER:-s1-dispatcher}"
@@ -80,9 +83,17 @@ export BQBM_POLL_INTERVAL="${BQBM_POLL_INTERVAL:-20}"
 export BQBM_JUNIT_OUT="${BQBM_JUNIT_OUT:-}"
 
 # --- Deployment ---------------------------------------------------------------
-# Only render_tfvars.sh needs these; querying an existing deployment does not.
+# Only render_tfvars.sh and destroy_stack.sh need these; querying an existing
+# deployment does not.
 
 export BQBM_TF_SERVICE_ACCOUNT="${BQBM_TF_SERVICE_ACCOUNT:-bq-backup-mgr-terraform}"
+
+# Terraform's remote state, as scripts/deploy_terraform.sh and the deploy step
+# in .github/workflows/integration.yml configure it. destroy_stack.sh has to
+# point at the same state, or it would destroy nothing.
+export BQBM_STATE_BUCKET="${BQBM_STATE_BUCKET:-${BQBM_PROJECT_ID}-bq-backup-mgr}"
+export BQBM_STATE_PREFIX="${BQBM_STATE_PREFIX:-terraform-state}"
+
 export BQBM_DOCKER_REPO="${BQBM_DOCKER_REPO:-docker-repo}"
 export BQBM_IMAGE_TAG="${BQBM_IMAGE_TAG:-latest}"
 

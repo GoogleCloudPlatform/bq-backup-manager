@@ -36,6 +36,15 @@ variable "bigquery_dataset_name" {
   default = "bq_backup_manager"
 }
 
+# Keep true for any deployment whose run history matters: it stops
+# `terraform destroy` from taking the results dataset and the log table that
+# feeds every reporting view. The integration test sets it to false, because CI
+# deploys and destroys a stack per run.
+variable "results_dataset_deletion_protection" {
+  type = bool
+  default = true
+}
+
 
 
 variable "sa_dispatcher" {

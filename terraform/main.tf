@@ -149,6 +149,7 @@ module "bigquery" {
   logging_sink_sa = module.cloud_logging.service_account
   common_labels = local.common_labels
   gcs_backup_policies_bucket_name = module.gcs.create_gcs_backup_policies_bucket_name
+  results_dataset_deletion_protection = var.results_dataset_deletion_protection
 }
 
 module "cloud_logging" {

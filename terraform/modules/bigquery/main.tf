@@ -22,6 +22,12 @@ resource "google_bigquery_dataset" "results_dataset" {
   location = var.region
   dataset_id = var.dataset
   labels = var.common_labels
+
+  # Terraform deletes the views and the log table with the dataset, but the log
+  # sink creates partitioned tables of its own that Terraform never sees, and
+  # any one of them left behind fails the dataset delete. Only reachable once
+  # deletion protection is off, which no real deployment does.
+  delete_contents_on_destroy = !var.results_dataset_deletion_protection
 }
 
 # Logging BQ sink must be able to write data to logging table in the dataset
@@ -47,7 +53,10 @@ resource "google_bigquery_table" "logging_table" {
 
   schema = file("modules/bigquery/schema/run_googleapis_com_stdout.json")
 
-  deletion_protection = true
+  # This table is the only record of past backup runs, so it is protected by
+  # default. The integration test turns protection off, because CI builds and
+  # destroys a whole stack per run and there is no history worth keeping.
+  deletion_protection = var.results_dataset_deletion_protection
 
   # labels causes Terraform to force replace the table at each deployment for some reason which we don't want to do for the log table containing history logs
   # labels = var.common_labels

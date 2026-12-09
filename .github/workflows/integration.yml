@@ -16,7 +16,14 @@
 #     For those, a maintainer runs this workflow manually with workflow_dispatch
 #     after reading the diff. Same gate, stated explicitly.
 #
-# Isolation: a single shared stack, serialised by the concurrency group below.
+# Lifecycle: every run deploys a stack from nothing and destroys it again, so
+# the project holds no deployment between runs. A clean-slate apply is the
+# stronger test -- it is what catches a broken module, a missing API or an
+# ordering bug, none of which an incremental update to a long-lived stack would
+# surface -- and nothing idles afterwards on the Serverless VPC connector's
+# meter. The price is deployment time on every run.
+#
+# Isolation: one stack at a time, serialised by the concurrency group below.
 # Parallel stacks in one project are not possible without substantial change --
 # the Firestore (default) database is a per-project singleton and the subnet
 # CIDR is fixed -- and this repository's traffic does not justify that work.
@@ -84,8 +91,8 @@ jobs:
 
     # One deployment, one tester. Scoped to this job rather than the workflow
     # so the credential-free unit job never waits behind it. Runs are not
-    # cancelled mid-flight: a half-applied Terraform state is worse than a slow
-    # queue.
+    # cancelled mid-flight: a half-applied or half-destroyed Terraform state is
+    # worse than a slow queue.
     concurrency:
       group: integration-${{ github.repository }}
       cancel-in-progress: false
@@ -102,14 +109,14 @@ jobs:
       BQBM_DATA_REGION: ${{ secrets.GCP_REGION }}
       BQBM_BACKUP_BUCKET: ${{ secrets.GCP_BACKUP_BUCKET }}
       BQBM_JUNIT_OUT: ${{ github.workspace }}/integration-results.xml
-      # CI runners contend for the same shared stack and the GCS export path is
-      # asynchronous, so allow longer than the local default.
+      # The GCS export path is asynchronous and a brand new stack is slower on
+      # its first requests, so allow longer than the local default.
       BQBM_RUN_COMPLETE_TIMEOUT: "1500"
       # The test always runs straight after a deploy here, and a connector
       # created moments ago rejects the first requests through it.
       BQBM_WARMUP: "true"
-      # Tag candidates per pull request so a candidate never overwrites the
-      # images the stack is rolled back to.
+      # Tag per pull request rather than reusing "latest", so the images a run
+      # deploys are the ones it built and can be identified after the fact.
       BQBM_IMAGE_TAG: pr-${{ github.event.pull_request.number || github.run_id }}
 
     steps:
@@ -169,8 +176,12 @@ jobs:
           terraform -chdir=terraform apply -auto-approve -input=false \
             -var-file="${RUNNER_TEMP}/stack.tfvars"
 
-      # Stale fixtures from an earlier run are still in scan scope and would
-      # skew the dispatched-table counts, which looks like a product failure.
+      # The stack is new, but the fixtures are not: seed.sh creates its
+      # datasets outside Terraform, and the backup dataset and bucket are
+      # outside the solution by design (README, "Assumptions"). All of it
+      # survives the destroy. Stale fixture tables are still in scan scope and
+      # would skew the dispatched-table counts, which reads as a product
+      # failure rather than as leftover state.
       - name: Reset fixtures
         run: |
           tests/integration/teardown.sh --artifacts
@@ -179,19 +190,30 @@ jobs:
       - name: Run integration test
         run: tests/integration/run_integration_test.sh
 
+      # The reporting views are destroyed with the stack, so a failed run's
+      # evidence has to be captured while it still exists. Best effort: this
+      # never fails the job.
+      - name: Collect diagnostics
+        if: failure()
+        run: |
+          tests/integration/collect_diagnostics.sh \
+            "${{ github.workspace }}/integration-diagnostics.txt"
+
       - name: Publish results
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: integration-results
-          path: integration-results.xml
+          path: |
+            integration-results.xml
+            integration-diagnostics.txt
 
-      # Put the shared stack back on the last merged images, so it never sits
-      # on a rejected candidate and misleads the next run.
-      - name: Restore baseline images
-        if: always()
-        run: |
-          BQBM_IMAGE_TAG=latest \
-            tests/integration/render_tfvars.sh "${RUNNER_TEMP}/baseline.tfvars"
-          terraform -chdir=terraform apply -auto-approve -input=false \
-            -var-file="${RUNNER_TEMP}/baseline.tfvars"
+      # Always, including on a failed or cancelled run: a stack left behind
+      # bills for its VPC connector until somebody notices.
+      #
+      # The escape hatch is the "keep-stack" label. Apply it to the pull
+      # request when a failure needs inspecting live, and remember to remove it
+      # and re-run, or destroy the stack by hand, afterwards.
+      - name: Destroy stack
+        if: always() && !contains(github.event.pull_request.labels.*.name, 'keep-stack')
+        run: tests/integration/destroy_stack.sh "${RUNNER_TEMP}/stack.tfvars"

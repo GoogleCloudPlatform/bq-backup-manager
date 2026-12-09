@@ -38,6 +38,13 @@ variable "gcs_backup_policies_bucket_name" {
   type = string
 }
 
+# Guards the run history against `terraform destroy`. See the root module's
+# variable of the same name.
+variable "results_dataset_deletion_protection" {
+  type = bool
+  default = true
+}
+
 
 
 

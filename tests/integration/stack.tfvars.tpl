@@ -15,6 +15,14 @@ data_region    = "${BQBM_DATA_REGION}"
 
 terraform_service_account = "${BQBM_TF_SERVICE_ACCOUNT}@${BQBM_PROJECT_ID}.iam.gserviceaccount.com"
 
+# Let destroy_stack.sh remove the results dataset and the log table it holds.
+# The default is true, which is right for a deployment whose run history
+# matters; a test stack that is created and destroyed within the hour has no
+# history worth protecting. Terraform reads this at destroy time from what the
+# apply recorded in state, so the deploy has to carry it too, not just the
+# destroy.
+results_dataset_deletion_protection = false
+
 dispatcher_service_image     = "${BQBM_DISPATCHER_IMAGE}"
 configurator_service_image   = "${BQBM_CONFIGURATOR_IMAGE}"
 snapshoter_bq_service_image  = "${BQBM_SNAPSHOTER_BQ_IMAGE}"
