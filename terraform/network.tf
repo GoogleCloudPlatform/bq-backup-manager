@@ -42,8 +42,8 @@ module "egress_allow_restricted" {
   network_name = module.vpc.network_name
   project_id   = var.project
   # Enables API access to Google APIs and services that are supported by VPC Service Controls.
-  ranges       = ["199.36.153.4/30"]
-  priority     = 999
+  ranges   = ["199.36.153.4/30"]
+  priority = 999
   allow = [{
     protocol = "tcp",
     ports    = ["443"]
@@ -54,10 +54,10 @@ module "egress_allow_restricted" {
 module "googleapis_private_dns" {
   source = "./modules/cloud-dns"
 
-  type                               = "private"
-  project_id                         = var.project
-  name                               = var.dns_googleapis_name
-  domain                             = "googleapis.com."
+  type       = "private"
+  project_id = var.project
+  name       = var.dns_googleapis_name
+  domain     = "googleapis.com."
 
   # For privately visible zones, the set of Virtual Private Cloud resources that the zone is visible from.
   private_visibility_config_networks = [module.vpc.network_self_link]
@@ -110,15 +110,3 @@ module "googleapis_private_dns" {
 #  ]
 #  depends_on = [module.googleapis_private_dns]
 #}
-
-module "vpc_connector" {
-  source = "./modules/vpc-serverless-connector"
-
-  project_id     = var.project
-  name           = var.serverless_vpc_connector_name
-  region         = var.compute_region
-  subnet_name    = module.subnet.subnet_name
-  machine_type   = var.serverless_vpc_connector_machine_type
-  min_throughput = 200
-  max_throughput = 1000
-}

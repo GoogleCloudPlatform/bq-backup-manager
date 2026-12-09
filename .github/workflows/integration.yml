@@ -112,8 +112,8 @@ jobs:
       # The GCS export path is asynchronous and a brand new stack is slower on
       # its first requests, so allow longer than the local default.
       BQBM_RUN_COMPLETE_TIMEOUT: "1500"
-      # The test always runs straight after a deploy here, and a connector
-      # created moments ago rejects the first requests through it.
+      # The test always runs straight after a deploy here, and a stack created
+      # moments ago rejects the first requests out of it.
       BQBM_WARMUP: "true"
       # Tag per pull request rather than reusing "latest", so the images a run
       # deploys are the ones it built and can be identified after the fact.

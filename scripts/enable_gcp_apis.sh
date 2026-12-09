@@ -49,8 +49,12 @@ gcloud services enable serviceusage.googleapis.com
 echo "enabling appengine .."
 gcloud services enable appengine.googleapis.com
 
-echo "enabling vpcaccess .."
-gcloud services enable vpcaccess.googleapis.com
+# The VPC, subnet and firewall rules Terraform creates are Compute API
+# resources, and Cloud Run's direct VPC egress attaches instances to that
+# subnet. This replaces vpcaccess, which only existed for the Serverless VPC
+# Access connector.
+echo "enabling compute .."
+gcloud services enable compute.googleapis.com
 
 echo "enabling dns .."
 gcloud services enable dns.googleapis.com

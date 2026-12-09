@@ -15,75 +15,100 @@
 #
 
 locals {
-  timestamp = formatdate("YYYY-MM-DD-hh:mm:ss", timestamp())
+  # Part of the revision name below, so it has to be a valid DNS label: no
+  # colons, no separators beyond the dash Cloud Run already allows.
+  timestamp = formatdate("YYYYMMDDhhmmss", timestamp())
 }
 
-resource "google_cloud_run_service" "service" {
-  project = var.project
-  name = var.service_name
+resource "google_cloud_run_v2_service" "service" {
+  project  = var.project
+  name     = var.service_name
   location = var.region
 
+  # The services are reached only by their PubSub push subscriptions and by
+  # Cloud Scheduler, both of which arrive over Google's internal path, so the
+  # public ingress is closed.
+  ingress = "INGRESS_TRAFFIC_INTERNAL_ONLY"
+
+  # The v1 resource had no equivalent, so the default of true would newly break
+  # a 'terraform destroy' of a deployment, with an error that does not explain
+  # itself. Teardown stays the operator's decision, as it was before.
+  deletion_protection = false
+
+  labels = var.common_labels
+
   template {
-    spec {
-      timeout_seconds = var.timeout_seconds
-      service_account_name = var.service_account_email
+    # Images are deployed by tag (":latest" in the default configuration), so
+    # the service definition is identical from one apply to the next and
+    # nothing would be redeployed. Naming the revision after the current time
+    # makes every apply a new revision, which is what picks up a new image.
+    # The v1 module did this with a throwaway TERRAFORM_UPDATED_AT environment
+    # variable; v2 lets the revision name carry it instead, so no fake variable
+    # reaches the container.
+    revision = "${var.service_name}-${local.timestamp}"
 
-      container_concurrency = var.max_requests_per_container
+    timeout         = "${var.timeout_seconds}s"
+    service_account = var.service_account_email
 
-      containers {
-        image = var.service_image
+    max_instance_request_concurrency = var.max_requests_per_container
 
-        resources {
-          limits = {
-            "memory": var.max_memory
-            "cpu": var.max_cpu
-          }
+    scaling {
+      max_instance_count = var.max_containers
+    }
+
+    # Direct VPC egress: the instance gets an interface on the subnet itself,
+    # rather than routing through a Serverless VPC Access connector. ALL_TRAFFIC
+    # keeps every outbound request inside the VPC, where the private DNS zone
+    # and the egress firewall rules confine it to restricted.googleapis.com.
+    vpc_access {
+      egress = "ALL_TRAFFIC"
+
+      network_interfaces {
+        network    = var.vpc_network
+        subnetwork = var.vpc_subnetwork
+      }
+    }
+
+    containers {
+      image = var.service_image
+
+      resources {
+        limits = {
+          memory = var.max_memory
+          cpu    = var.max_cpu
         }
 
-        dynamic env {
-          for_each = var.environment_variables
-          content {
-            name = env.value["name"]
-            value = env.value["value"]
-          }
-        }
+        # CPU is allocated during requests only, which is what the v1 resource
+        # did: it set no run.googleapis.com/cpu-throttling annotation, so it
+        # took the throttled default. In v2 that default only holds while
+        # "resources" is absent, and setting limits above turns it off, so it
+        # has to be asked for by name. Leaving it out would bill all five
+        # services for CPU while they sit idle between scheduled runs.
+        cpu_idle = true
+      }
 
-
-        # Hack to force terraform to re-deploy this service (e.g. update latest image)
-        env {
-          name = "TERRAFORM_UPDATED_AT"
-          value = local.timestamp
+      dynamic "env" {
+        for_each = var.environment_variables
+        content {
+          name  = env.value["name"]
+          value = env.value["value"]
         }
       }
     }
-    metadata {
-      annotations = {
-        "autoscaling.knative.dev/maxScale"  = var.max_containers
-        "run.googleapis.com/vpc-access-connector" = var.vpc_access_connector
-        "run.googleapis.com/vpc-access-egress"    = "all-traffic"
-      }
-    }
-  }
-
-  metadata {
-    annotations = {
-      "run.googleapis.com/ingress" : "internal"
-    }
-    labels = var.common_labels
   }
 
   traffic {
+    type    = "TRAFFIC_TARGET_ALLOCATION_TYPE_LATEST"
     percent = 100
-    latest_revision = true
   }
 }
 
 ### Service X Tasks SA must be able to invoke Service X  ####
-resource "google_cloud_run_service_iam_member" "sa_invoker" {
+resource "google_cloud_run_v2_service_iam_member" "sa_invoker" {
 
-  project = google_cloud_run_service.service.project
-  location = google_cloud_run_service.service.location
-  service = google_cloud_run_service.service.name
-  role = "roles/run.invoker"
-  member = "serviceAccount:${var.invoker_service_account_email}"
+  project  = google_cloud_run_v2_service.service.project
+  location = google_cloud_run_v2_service.service.location
+  name     = google_cloud_run_v2_service.service.name
+  role     = "roles/run.invoker"
+  member   = "serviceAccount:${var.invoker_service_account_email}"
 }

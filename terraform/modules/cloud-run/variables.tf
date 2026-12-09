@@ -14,44 +14,50 @@
 # limitations under the License.
 #
 
-variable "project" {type = string}
-variable "region" {type = string}
+variable "project" { type = string }
+variable "region" { type = string }
 
-variable "service_name" {type = string}
-variable "service_image" {type = string}
-variable "service_account_email" {type = string}
-variable "invoker_service_account_email" {type = string}
+variable "service_name" { type = string }
+variable "service_image" { type = string }
+variable "service_account_email" { type = string }
+variable "invoker_service_account_email" { type = string }
 
 variable "environment_variables" {
   type = list(map(string))
 }
 
 variable "max_memory" {
-  type = string
+  type    = string
   default = "1Gi"
 }
 
 variable "max_cpu" {
-  type = string
+  type    = string
   default = "1"
 }
 
 variable "max_containers" {
-  type = number
+  type    = number
   default = 10
 }
 
 variable "max_requests_per_container" {
-  type = number
+  type    = number
   default = 80
 }
 
-variable "timeout_seconds" {type = number}
+variable "timeout_seconds" { type = number }
 
 variable "common_labels" {
   type = map(string)
 }
 
-variable "vpc_access_connector" {
-  type = string
+variable "vpc_network" {
+  type        = string
+  description = "Name of the VPC network the service sends its egress traffic to."
+}
+
+variable "vpc_subnetwork" {
+  type        = string
+  description = "Name of the subnet each service instance takes an IP address from. It must have room for the instances this service can scale to; see subnet_range in the root variables.tf."
 }

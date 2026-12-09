@@ -44,6 +44,7 @@
           * [Additional Backup Operation Projects](#additional-backup-operation-projects)
           * [Configure Terraform SA permissions on Backup Projects](#configure-terraform-sa-permissions-on-backup-projects)
       * [Terraform Deployment](#terraform-deployment)
+      * [Upgrading a Deployment Made Before Direct VPC Egress](#upgrading-a-deployment-made-before-direct-vpc-egress)
       * [Manual Deployment](#manual-deployment)
       * [Setup Access to Sources and Destinations](#setup-access-to-sources-and-destinations)
         * [Set Environment Variables](#set-environment-variables)
@@ -485,6 +486,42 @@ terraform plan -var-file=$VARS
 terraform apply -var-file=$VARS -auto-approve
 
 ```
+
+#### Upgrading a Deployment Made Before Direct VPC Egress
+
+The Cloud Run services used to reach Google APIs through a Serverless VPC
+Access connector, and now attach to the subnet directly. One part of that
+change does not apply cleanly over an older state. The services moved from the
+`google_cloud_run_service` resource to `google_cloud_run_v2_service`, and
+Terraform cannot move state between two resource types, so it plans to create
+each new service while destroying the old one of the same name. Expect that to
+fail on the name still being taken.
+
+Destroy the five services first, then apply:
+
+```shell
+terraform destroy -var-file=$VARS \
+    -target=module.cloud-run-dispatcher \
+    -target=module.cloud-run-configurator \
+    -target=module.cloud-run-snapshoter-bq \
+    -target=module.cloud-run-snapshoter-gcs \
+    -target=module.cloud-run-tagger
+
+terraform apply -var-file=$VARS -auto-approve
+```
+
+The apply handles the rest on its own. It replaces the subnet, which has to
+be replaced rather than added alongside, because the range widened from a
+`/28` to a `/24` over the same base address and the two overlap. It also
+removes the connector, which is no longer in the configuration.
+
+Two things to know before running this on a live deployment. The destroy takes
+the PubSub push subscriptions with it, since they point at the service
+endpoints, and the apply recreates them; any message in flight is lost, so
+pick a window with no backup run in progress. Backups already taken are not
+affected, nor are the backup policies: both live in datasets and buckets the
+solution deliberately does not manage (see [Assumptions](#assumptions)), and
+in the policies bucket, which this does not touch.
 
 #### Manual Deployment
 
