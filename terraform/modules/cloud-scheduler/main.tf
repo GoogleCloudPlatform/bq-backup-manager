@@ -29,16 +29,16 @@ resource "google_cloud_scheduler_job" "scheduler_job" {
     topic_name = var.target_uri
     data = base64encode(jsonencode(
     {
-      isForceRun = lookup(var.payload, "is_force_run"),
-      isDryRun = lookup(var.payload, "is_dry_run"),
+      isForceRun = var.payload["is_force_run"],
+      isDryRun = var.payload["is_dry_run"],
       bigQueryScope = {
-        folderIncludeList = lookup(var.payload, "folders_include_list"),
-        projectIncludeList = lookup(var.payload, "projects_include_list"),
-        projectExcludeList = lookup(var.payload, "projects_exclude_list"),
-        datasetIncludeList = lookup(var.payload, "datasets_include_list"),
-        datasetExcludeList = lookup(var.payload, "datasets_exclude_list"),
-        tableIncludeList = lookup(var.payload, "tables_include_list"),
-        tableExcludeList = lookup(var.payload, "tables_exclude_list")
+        folderIncludeList = var.payload["folders_include_list"],
+        projectIncludeList = var.payload["projects_include_list"],
+        projectExcludeList = var.payload["projects_exclude_list"],
+        datasetIncludeList = var.payload["datasets_include_list"],
+        datasetExcludeList = var.payload["datasets_exclude_list"],
+        tableIncludeList = var.payload["tables_include_list"],
+        tableExcludeList = var.payload["tables_exclude_list"]
       }
     }
     ))

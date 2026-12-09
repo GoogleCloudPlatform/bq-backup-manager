@@ -87,11 +87,11 @@ locals {
     }
   ]
 
-  fallback_policy_default_level_backup_op_project = lookup(lookup(var.fallback_policy, "default_policy") , "backup_operation_project", null)
-  fallback_policy_folder_level_backup_op_projects = [for k, v in lookup(var.fallback_policy, "folder_overrides"): lookup(v,"backup_operation_project", null)]
-  fallback_policy_project_level_backup_op_projects = [for k, v in lookup(var.fallback_policy, "project_overrides"): lookup(v,"backup_operation_project", null)]
-  fallback_policy_dataset_level_backup_op_projects = [for k, v in lookup(var.fallback_policy, "dataset_overrides"): lookup(v,"backup_operation_project", null)]
-  fallback_policy_table_level_backup_op_projects = [for k, v in lookup(var.fallback_policy, "table_overrides"): lookup(v,"backup_operation_project", null)]
+  fallback_policy_default_level_backup_op_project = lookup(var.fallback_policy["default_policy"] , "backup_operation_project", null)
+  fallback_policy_folder_level_backup_op_projects = [for k, v in var.fallback_policy["folder_overrides"]: lookup(v,"backup_operation_project", null)]
+  fallback_policy_project_level_backup_op_projects = [for k, v in var.fallback_policy["project_overrides"]: lookup(v,"backup_operation_project", null)]
+  fallback_policy_dataset_level_backup_op_projects = [for k, v in var.fallback_policy["dataset_overrides"]: lookup(v,"backup_operation_project", null)]
+  fallback_policy_table_level_backup_op_projects = [for k, v in var.fallback_policy["table_overrides"]: lookup(v,"backup_operation_project", null)]
   fallback_policy_backup_op_projects = distinct(concat(
     [local.fallback_policy_default_level_backup_op_project],
     local.fallback_policy_folder_level_backup_op_projects,
@@ -384,9 +384,9 @@ module "cloud-scheduler" {
   project = var.project
   target_uri = module.pubsub-dispatcher.topic-id
 
-  scheduler_name = lookup(var.schedulers[count.index], "name")
-  cron_expression = lookup(var.schedulers[count.index], "cron")
-  payload = lookup(var.schedulers[count.index], "payload")
+  scheduler_name = var.schedulers[count.index]["name"]
+  cron_expression = var.schedulers[count.index]["cron"]
+  payload = var.schedulers[count.index]["payload"]
 }
 
 module "async-gcs-snapshoter" {
