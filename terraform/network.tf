@@ -110,15 +110,3 @@ module "googleapis_private_dns" {
 #  ]
 #  depends_on = [module.googleapis_private_dns]
 #}
-
-module "vpc_connector" {
-  source = "./modules/vpc-serverless-connector"
-
-  project_id     = var.project
-  name           = var.serverless_vpc_connector_name
-  region         = var.compute_region
-  subnet_name    = module.subnet.subnet_name
-  machine_type   = var.serverless_vpc_connector_machine_type
-  min_throughput = 200
-  max_throughput = 1000
-}

@@ -52,6 +52,12 @@ variable "common_labels" {
   type = map(string)
 }
 
-variable "vpc_access_connector" {
-  type = string
+variable "vpc_network" {
+  type        = string
+  description = "Name of the VPC network the service sends its egress traffic to."
+}
+
+variable "vpc_subnetwork" {
+  type        = string
+  description = "Name of the subnet each service instance takes an IP address from. It must have room for the instances this service can scale to; see subnet_range in the root variables.tf."
 }

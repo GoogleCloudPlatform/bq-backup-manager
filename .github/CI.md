@@ -111,7 +111,7 @@ half-applied or half-destroyed Terraform state is worse than a slow queue.
 
 Parallel stacks were considered and rejected. Two things make them expensive:
 the Firestore `(default)` database is a per-project singleton, and the subnet
-CIDR is a fixed `10.0.0.0/28`. Supporting parallelism would mean threading a
+CIDR is a fixed `10.0.0.0/24`. Supporting parallelism would mean threading a
 prefix through roughly 25 resource names — with only about nine characters of
 headroom before the 30-character service-account limit — allocating a CIDR per
 stack, and moving Firestore into a shared base stack. A project per run avoids
@@ -193,9 +193,12 @@ members by customer ID. No org-policy exception is needed.
 
 ## Why the run begins with a discarded dry run
 
-`BQBM_WARMUP=true`. The first requests through a freshly created Serverless VPC
-connector fail with `403 VPC network mapping unavailable` while routing
-propagates — observed on a CI project's first deployment, where the Tagger
-failed exactly once and every later phase passed. CI always tests straight
-after a deploy, so it always warms up first. Locally it is off by default,
-since an already-running stack does not need it.
+`BQBM_WARMUP=true`. The first requests out of a freshly deployed stack fail
+with `403 VPC network mapping unavailable` while routing propagates — observed
+on a CI project's first deployment, where the Tagger failed exactly once and
+every later phase passed. That was with a Serverless VPC Access connector,
+which the services no longer use, but direct VPC egress still has a network
+interface and a private DNS zone to settle after a deploy, and a discarded run
+costs a minute. CI always tests straight after a deploy, so it always warms up
+first. Locally it is off by default, since an already-running stack does not
+need it.

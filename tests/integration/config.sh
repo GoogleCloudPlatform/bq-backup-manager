@@ -106,10 +106,10 @@ export BQBM_TAGGER_IMAGE="${BQBM_TAGGER_IMAGE:-${_img}/bqsm-tagger-service:${BQB
 
 # --- Warm-up ------------------------------------------------------------------
 #
-# Discard one dry run before asserting anything. The first requests through a
-# freshly created Serverless VPC connector fail with
-# "403 VPC network mapping unavailable" while routing propagates, which fails
-# assertions for a reason unrelated to the code under test.
+# Discard one dry run before asserting anything. The first requests out of a
+# freshly deployed stack can fail with "403 VPC network mapping unavailable"
+# while the egress path propagates, which fails assertions for a reason
+# unrelated to the code under test.
 #
 # Worth enabling whenever the test runs straight after a deploy, which is
 # always the case in CI. Off by default because against an already-running

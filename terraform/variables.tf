@@ -416,9 +416,22 @@ variable "subnet_description" {
 }
 
 variable "subnet_range" {
-  type        = string
-  default     = "10.0.0.0/28"
-  description = "Subnet range"
+  type = string
+  # Sized for direct VPC egress, where every running Cloud Run instance holds
+  # an address in this subnet. The /28 this used to be was the dedicated range
+  # a Serverless VPC Access connector required, and is far too small now.
+  #
+  # main.tf caps the five services at 1 + 10 + 10 + 10 + 10 = 41 instances.
+  # Addresses are not freed the moment an instance stops, and a rollout runs
+  # the old and new revisions side by side, so Cloud Run asks for roughly four
+  # times the instance ceiling: ~164 addresses. A /25 (128) does not cover
+  # that; a /24 gives 256, which leaves room to raise max_containers without
+  # touching the network.
+  #
+  # Changing this range replaces the subnet, which means replacing every
+  # service attached to it.
+  default     = "10.0.0.0/24"
+  description = "Subnet range. Must hold about four addresses per Cloud Run instance the deployment can scale to."
 }
 
 variable "firewall_rule_egress_deny_all_name" {
@@ -456,20 +469,3 @@ variable "dns_googleapis_name" {
 #  default = "backup-manager-cloud-run-dns"
 #  description = "Cloud DNS name for Cloud Run"
 #}
-
-variable "serverless_vpc_connector_name" {
-  type        = string
-  default     = "backup-manager-svpc-conn"
-  description = "Serverless VPC connector name"
-}
-
-variable "serverless_vpc_connector_machine_type" {
-  type        = string
-  default     = "e2-micro"
-  description = "Serverless VPC connector machine type"
-}
-
-
-
-
-

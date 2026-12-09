@@ -185,8 +185,9 @@ module "cloud-run-dispatcher" {
     },
     ]
   )
-  common_labels        = local.common_labels
-  vpc_access_connector = module.vpc_connector.id
+  common_labels  = local.common_labels
+  vpc_network    = module.vpc.network_name
+  vpc_subnetwork = module.subnet.subnet_name
 }
 
 module "cloud-run-configurator" {
@@ -217,8 +218,9 @@ module "cloud-run-configurator" {
     ]
   )
 
-  common_labels        = local.common_labels
-  vpc_access_connector = module.vpc_connector.id
+  common_labels  = local.common_labels
+  vpc_network    = module.vpc.network_name
+  vpc_subnetwork = module.subnet.subnet_name
 }
 
 module "cloud-run-snapshoter-bq" {
@@ -241,8 +243,9 @@ module "cloud-run-snapshoter-bq" {
     ]
   )
 
-  common_labels        = local.common_labels
-  vpc_access_connector = module.vpc_connector.id
+  common_labels  = local.common_labels
+  vpc_network    = module.vpc.network_name
+  vpc_subnetwork = module.subnet.subnet_name
 }
 
 module "cloud-run-snapshoter-gcs" {
@@ -265,8 +268,9 @@ module "cloud-run-snapshoter-gcs" {
     ]
   )
 
-  common_labels        = local.common_labels
-  vpc_access_connector = module.vpc_connector.id
+  common_labels  = local.common_labels
+  vpc_network    = module.vpc.network_name
+  vpc_subnetwork = module.subnet.subnet_name
 }
 
 module "cloud-run-tagger" {
@@ -284,8 +288,9 @@ module "cloud-run-tagger" {
     ]
   )
 
-  common_labels        = local.common_labels
-  vpc_access_connector = module.vpc_connector.id
+  common_labels  = local.common_labels
+  vpc_network    = module.vpc.network_name
+  vpc_subnetwork = module.subnet.subnet_name
 }
 
 
