@@ -15,8 +15,20 @@
 #
 
 terraform {
+  # An open-ended constraint means the provider a deployment gets depends on
+  # the day it runs: ">= 4.39.0" resolves to 8.x today, four majors beyond what
+  # this configuration was written against. The root module pins; the child
+  # modules only declare a floor.
+  required_version = ">= 1.5"
+
   required_providers {
-    google = ">= 4.39.0"
-    google-beta = ">= 4.39.0"
+    google = {
+      source  = "hashicorp/google"
+      version = "~> 8.12"
+    }
+    google-beta = {
+      source  = "hashicorp/google-beta"
+      version = "~> 8.12"
+    }
   }
 }
