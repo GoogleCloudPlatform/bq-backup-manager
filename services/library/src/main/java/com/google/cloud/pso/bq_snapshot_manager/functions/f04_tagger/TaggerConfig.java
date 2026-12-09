@@ -20,30 +20,32 @@ package com.google.cloud.pso.bq_snapshot_manager.functions.f04_tagger;
 
 public class TaggerConfig {
 
-    private final String projectId;
+  private final String projectId;
 
-    private final String applicationName;
+  private final String applicationName;
 
-    public TaggerConfig(String projectId,
-                        String applicationName
-                        ) {
-        this.projectId = projectId;
-        this.applicationName = applicationName;
-    }
+  public TaggerConfig(String projectId, String applicationName) {
+    this.projectId = projectId;
+    this.applicationName = applicationName;
+  }
 
-    public String getProjectId() {
-        return projectId;
-    }
+  public String getProjectId() {
+    return projectId;
+  }
 
-    public String getApplicationName() {
-        return applicationName;
-    }
+  public String getApplicationName() {
+    return applicationName;
+  }
 
-    @Override
-    public String toString() {
-        return "TaggerConfig{" +
-                "projectId='" + projectId + '\'' +
-                ", applicationName='" + applicationName + '\'' +
-                '}';
-    }
+  @Override
+  public String toString() {
+    return "TaggerConfig{"
+        + "projectId='"
+        + projectId
+        + '\''
+        + ", applicationName='"
+        + applicationName
+        + '\''
+        + '}';
+  }
 }
