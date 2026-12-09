@@ -30,19 +30,15 @@ name: Integration
 on:
   pull_request:
     branches: [main]
+    # "labeled" so applying integration-test to an open pull request starts the
+    # run, rather than needing a push to wake it.
+    types: [opened, synchronize, reopened, labeled]
   workflow_dispatch:
     inputs:
       ref:
         description: "Ref to test (for fork PRs, use refs/pull/<number>/merge)"
         required: true
         default: main
-
-# One deployment, one tester. Later runs queue rather than racing for the same
-# stack. Queued runs are not cancelled: a half-applied Terraform state is worse
-# than a slow queue.
-concurrency:
-  group: integration-${{ github.repository }}
-  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -74,6 +70,26 @@ jobs:
     name: Integration test
     needs: unit
     runs-on: ubuntu-latest
+
+    # Opt in per pull request by applying the "integration-test" label.
+    #
+    # Without this every pull request queued a run, and a run awaiting approval
+    # holds its concurrency slot, so a single unreviewed pull request blocked
+    # the integration test for every other one. Dependabot produces those
+    # faster than anyone approves them. Labelling is also the natural moment to
+    # decide a change is worth deploying.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      contains(github.event.pull_request.labels.*.name, 'integration-test')
+
+    # One deployment, one tester. Scoped to this job rather than the workflow
+    # so the credential-free unit job never waits behind it. Runs are not
+    # cancelled mid-flight: a half-applied Terraform state is worse than a slow
+    # queue.
+    concurrency:
+      group: integration-${{ github.repository }}
+      cancel-in-progress: false
+
     # The approval gate. Nothing below runs until a maintainer approves the
     # deployment in the GitHub UI.
     environment: integration
