@@ -25,12 +25,23 @@ jobs:
       ##########################
       - name: Checkout Code
         uses: actions/checkout@v7
+        with:
+          # super-linter resolves the commit under test against local history
+          # and aborts on a shallow clone with
+          # "The GITHUB_SHA reference doesn't exist".
+          fetch-depth: 0
 
       ################################
       # Run Linter against code base #
       ################################
       - name: Super Lint Code Base
-        uses: github/super-linter@v7
+        # Pinned, not floating on @v7. Each release bundles a specific
+        # google-java-format, so a moving tag silently changes what counts as
+        # correctly formatted: v7.1.0 ships 1.23.0 and v7.4.0 ships 1.27.0.
+        # Sources in this repository are formatted with 1.27.0, so raise this
+        # and reformat together. github/super-linter is the old name for the
+        # same action.
+        uses: super-linter/super-linter@v7.4.0
         env:
           VALIDATE_ALL_CODEBASE: true
           VALIDATE_GOOGLE_JAVA_FORMAT: true
