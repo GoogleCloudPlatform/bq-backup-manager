@@ -15,6 +15,10 @@ name: CI
 
 on: [pull_request]
 
+# Reading the tree is all the linter needs.
+permissions:
+  contents: read
+
 jobs:
   lint:
     runs-on: ubuntu-latest
@@ -24,13 +28,31 @@ jobs:
       # Checkout the code base #
       ##########################
       - name: Checkout Code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Nothing here pushes, so do not leave the job token in .git/config.
+          persist-credentials: false
+          # super-linter resolves the commit under test against local history
+          # and aborts on a shallow clone with
+          # "The GITHUB_SHA reference doesn't exist".
+          fetch-depth: 0
 
       ################################
       # Run Linter against code base #
       ################################
       - name: Super Lint Code Base
-        uses: github/super-linter@v7
+        # Pinned by hash, not floating on @v7, for two reasons.
+        #
+        # Everything below 8.3.1 carries GHSA-r79c-pqj3-577x, command injection
+        # via crafted filenames, which the org's Actions security scan blocks.
+        #
+        # And each release bundles a specific google-java-format, so a moving
+        # tag silently changes what counts as correctly formatted: v7.1.0 ships
+        # 1.23.0, v7.4.0 ships 1.27.0, v8.3.1 ships 1.33.0. The sources here
+        # are formatted with 1.33.0, so raise this and reformat together.
+        #
+        # github/super-linter is the old name for the same action.
+        uses: super-linter/super-linter@47984f49b4e87383eed97890fe2dca6063bbd9c3 # v8.3.1
         env:
           VALIDATE_ALL_CODEBASE: true
           VALIDATE_GOOGLE_JAVA_FORMAT: true
