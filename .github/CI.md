@@ -37,18 +37,31 @@ code with credentials attached — a maintainer runs the workflow manually:
 
 Same gate, stated out loud.
 
+## Running it on a pull request
+
+Apply the **`integration-test`** label. That is the opt-in: without it the
+credential-free `unit` job still runs, but nothing deploys.
+
+The label exists because a run awaiting approval holds its concurrency slot.
+When every pull request queued a run automatically, one unreviewed pull request
+blocked the integration test for all the others, and Dependabot produces those
+faster than anyone approves them. Labelling also puts the decision "is this
+worth deploying" in the right place.
+
 ## Isolation: one stack, serialised
 
-Pull requests queue against a single shared deployment via a concurrency group:
+Labelled pull requests queue against a single shared deployment via a
+concurrency group scoped to the deploying job:
 
 ```yaml
-concurrency:
-  group: integration-${{ github.repository }}
-  cancel-in-progress: false
+    concurrency:
+      group: integration-${{ github.repository }}
+      cancel-in-progress: false
 ```
 
-Runs are not cancelled mid-flight, because a half-applied Terraform state is
-worse than a slow queue.
+It sits on the job rather than the workflow so the credential-free `unit` job
+never waits behind a deployment. Runs are not cancelled mid-flight, because a
+half-applied Terraform state is worse than a slow queue.
 
 Parallel stacks were considered and rejected. Two things make them expensive:
 the Firestore `(default)` database is a per-project singleton, and the subnet
