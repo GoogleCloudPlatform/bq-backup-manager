@@ -15,8 +15,18 @@
 #
 
 terraform {
+  # tflint's terraform_required_version and terraform_required_providers rules:
+  # a bare "google = \">= x\"" is the legacy shorthand and carries no source.
+  required_version = ">= 1.5"
+
   required_providers {
-    google = ">= 4.39.0"
-    google-beta = ">= 4.39.0"
+    google = {
+      source  = "hashicorp/google"
+      version = ">= 4.39.0"
+    }
+    google-beta = {
+      source  = "hashicorp/google-beta"
+      version = ">= 4.39.0"
+    }
   }
 }
