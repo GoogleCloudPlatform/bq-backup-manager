@@ -72,10 +72,12 @@ which assertion failed; that file says why.
 
 Three things make a destroy possible at all, and all three are deliberate:
 
-* The policies and flags buckets keep `force_destroy = false`, so a deployment
-  can never lose its backup policies to a stray destroy.
+* Neither the policies bucket nor the flags bucket enables `force_destroy`, so
+  a deployment can never lose its backup policies to a stray destroy.
   `tests/integration/destroy_stack.sh` empties them itself, as the Terraform
-  service account, immediately before each attempt.
+  service account, immediately before each attempt — and only once the state
+  shows a stack that was applied for disposal, so pointing it at a real
+  deployment by mistake empties nothing.
 * `results_dataset_deletion_protection` defaults to **true**, protecting the
   results dataset and the run-history log table. Only
   `tests/integration/stack.tfvars.tpl` sets it to false. Terraform reads it at

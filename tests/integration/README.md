@@ -34,6 +34,7 @@ worth knowing:
 | `BQBM_JUNIT_OUT` | unset | Write a JUnit XML report here |
 | `BQBM_RUN_COMPLETE_TIMEOUT` | `900` | Raise under CI load |
 | `BQBM_STATE_BUCKET` / `BQBM_STATE_PREFIX` | `<project>-bq-backup-mgr` / `terraform-state` | Terraform state `destroy_stack.sh` operates on; must match the deploy |
+| `BQBM_POLICIES_BUCKET` / `BQBM_FLAGS_BUCKET` | `<project>-bq-backup-manager-policies` / `-flags` | Emptied before a destroy; override if the deployment renamed them |
 | `BQBM_WARMUP` | `false` | Discard one dry run first; set when testing straight after a deploy |
 
 No variable has a default that names a real project, organisation, billing
@@ -140,22 +141,23 @@ BQBM_PROJECT_ID=my-project tests/integration/destroy_stack.sh [tfvars-path]
 ```
 
 Without a tfvars path it renders a temporary one from the environment, the same
-way the deploy does. Running it against a project with nothing deployed is a
-no-op.
+way the deploy does. It reads the same remote state the deploy writes, so the
+state bucket has to exist; an empty state destroys nothing and succeeds.
 
-It empties the policies and flags buckets first. Both are created with
-`force_destroy = false` on purpose — a real deployment must not be able to lose
-its backup policies to a stray destroy — so Terraform refuses to delete them
-while they hold objects, and after a run both hold some. The emptying is done
-as the Terraform service account, so it needs no permission beyond the
-impersonation the deploy already requires.
+The stack has to have been applied with `results_dataset_deletion_protection =
+false`, which `stack.tfvars.tpl` sets. The variable defaults to true, which
+protects the results dataset and the run-history log table, and Terraform reads
+it at destroy time from what the apply recorded in state — so a stack deployed
+with the default cannot be destroyed until it is re-applied with the flag off.
 
-The deployment also has to have been applied with
-`results_dataset_deletion_protection = false`, which `stack.tfvars.tpl` sets.
-It defaults to true, which protects the results dataset and the run-history log
-table, and Terraform reads it at destroy time from what the apply recorded in
-state. A stack deployed with the default cannot be destroyed until it is
-re-applied with the flag off.
+Neither the policies bucket nor the flags bucket enables `force_destroy`, on
+purpose: a real deployment must not be able to lose its backup policies to a
+stray destroy. Terraform therefore refuses to delete them while they hold
+objects, and after a run both hold some, so the script empties them itself, as
+the Terraform service account — no permission beyond the impersonation the
+deploy already needs. It does that only for a state that holds a stack applied
+for disposal, so a mistyped project cannot cost somebody their backup policies
+on the way to destroying nothing.
 
 ## Diagnostics from a failed run
 

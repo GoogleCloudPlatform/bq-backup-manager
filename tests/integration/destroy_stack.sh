@@ -14,7 +14,9 @@
 # ignores the rest. Without one, render_tfvars.sh produces a temporary file
 # from the BQBM_* environment, exactly as the deploy does.
 #
-# Safe to run when nothing is deployed: destroying an empty state is a no-op.
+# Safe to run against an existing but empty Terraform state: a destroy of
+# nothing is a no-op. It does need the state bucket to exist, since it reads
+# the same remote state the deploy writes.
 #
 # Nothing outside the stack is touched. The fixture datasets, the backup
 # dataset and bucket, the Terraform state bucket and the service images all
@@ -53,11 +55,20 @@ fi
 # Done as the Terraform service account, which owns the buckets, so it needs no
 # permission beyond the impersonation CI and developers already have.
 empty_bucket() {
-  local bucket="$1"
+  local bucket="$1" err
 
-  if ! gcloud storage buckets describe "gs://${bucket}" \
-       --impersonate-service-account="${TF_SA_EMAIL}" &>/dev/null; then
-    echo "  gs://${bucket} is not there, nothing to empty"
+  if ! err=$(gcloud storage buckets describe "gs://${bucket}" \
+             --impersonate-service-account="${TF_SA_EMAIL}" 2>&1 >/dev/null); then
+    # A bucket that is not there needs no emptying. Anything else -- an
+    # expired token, a missing permission -- must not be reported that way, or
+    # a destroy that later stops on a bucket nobody emptied looks inexplicable.
+    # The destroy still goes ahead: the bucket may well be empty already, and
+    # leaking a whole stack over a permission wrinkle is the worse outcome.
+    if [[ "${err}" == *"not found"* || "${err}" == *"404"* ]]; then
+      echo "  gs://${bucket} is not there, nothing to empty"
+    else
+      echo "  cannot inspect gs://${bucket}, leaving it as it is: ${err}" >&2
+    fi
     return 0
   fi
 
@@ -68,14 +79,40 @@ empty_bucket() {
     "gs://${bucket}/**" >/dev/null 2>&1 || true
 }
 
+# True when the state says this stack was applied as a disposable one, with
+# results_dataset_deletion_protection = false. Nothing but an integration stack
+# is applied that way.
+#
+# The emptying below is irreversible and the destroy that justifies it is not
+# guaranteed to follow -- a real deployment stops at its protected log table --
+# so a mistyped BQBM_PROJECT_ID would otherwise cost somebody their backup
+# policies and destroy nothing.
+stack_is_disposable() {
+  local protection
+  # map(tostring) before the default: jq's "//" treats a literal false as
+  # absent, which is exactly the value being looked for here.
+  protection=$(terraform -chdir="${TERRAFORM_DIR}" show -json 2>/dev/null \
+    | jq -r '[.. | objects
+               | select(.address? == "module.bigquery.google_bigquery_table.logging_table")
+               | .values.deletion_protection] | map(tostring) | first // empty')
+  [[ "${protection}" == "false" ]]
+}
+
 # Empty immediately before each destroy attempt, not once up front: the
 # services are still serving until Terraform removes them, so anything that
 # reaches one in the meantime writes a file back into a bucket that was emptied
 # a moment ago.
 destroy_attempt() {
-  log "Emptying the buckets Terraform refuses to delete while they hold objects"
-  empty_bucket "${BQBM_POLICIES_BUCKET}"
-  empty_bucket "${BQBM_FLAGS_BUCKET}"
+  if stack_is_disposable; then
+    log "Emptying the buckets Terraform refuses to delete while they hold objects"
+    empty_bucket "${BQBM_POLICIES_BUCKET}"
+    empty_bucket "${BQBM_FLAGS_BUCKET}"
+  else
+    log "Leaving the buckets alone"
+    echo "  the state holds no disposable stack, so nothing here empties a"
+    echo "  bucket; a destroy that then stops on one is telling you the"
+    echo "  deployment was not applied for disposal"
+  fi
 
   log "Terraform destroy"
   terraform -chdir="${TERRAFORM_DIR}" destroy -auto-approve -input=false \

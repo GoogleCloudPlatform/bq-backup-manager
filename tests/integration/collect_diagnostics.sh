@@ -17,6 +17,14 @@
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# Checked before config.sh, which would otherwise exit the shell non-zero on
+# the missing variable and break the promise above.
+if [[ -z "${BQBM_PROJECT_ID:-}" ]]; then
+  echo "BQBM_PROJECT_ID is not set; collecting nothing" >&2
+  exit 0
+fi
+
 source "${HERE}/config.sh"
 source "${HERE}/lib/gcp.sh"
 
