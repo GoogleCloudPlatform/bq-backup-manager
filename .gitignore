@@ -8,6 +8,10 @@
 *.tfstate.*
 *.hcl
 
+# ...but the dependency lock file must be committed, or the pin above only
+# applies to whoever ran init last.
+!**/.terraform.lock.hcl
+
 # Crash log files
 crash.log
 crash.*.log

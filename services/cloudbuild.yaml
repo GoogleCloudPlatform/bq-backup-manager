@@ -1,5 +1,7 @@
 steps:
-  - name: maven:3.8.6-openjdk-18
+  # Must match the pom's java.version and the jib base image, both 17. The
+  # previous pin built a Java 17 target on JDK 18, which worked by accident.
+  - name: maven:3.9-eclipse-temurin-17
     id: deploy_services
     env:
       - 'DISPATCHER_IMAGE=${_DISPATCHER_IMAGE}'
