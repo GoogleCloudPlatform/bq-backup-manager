@@ -41,21 +41,26 @@ jobs:
       # Run Linter against code base #
       ################################
       - name: Super Lint Code Base
-        # Pinned by hash, not floating on @v7, for two reasons.
+        # Pinned by hash, not floating on @v9, for two reasons.
         #
         # Everything below 8.3.1 carries GHSA-r79c-pqj3-577x, command injection
         # via crafted filenames, which the org's Actions security scan blocks.
         #
         # And each release bundles a specific google-java-format, so a moving
-        # tag silently changes what counts as correctly formatted: v7.1.0 ships
-        # 1.23.0, v7.4.0 ships 1.27.0, v8.3.1 ships 1.33.0. The sources here
-        # are formatted with 1.33.0, so raise this and reformat together.
+        # tag silently changes what counts as correctly formatted: v7.4.0 ships
+        # 1.27.0, v8.3.1 ships 1.33.0, v9.0.0 ships 1.36.1. The sources here
+        # are formatted with 1.36.1, so raise this and reformat together.
         #
         # github/super-linter is the old name for the same action.
-        uses: super-linter/super-linter@47984f49b4e87383eed97890fe2dca6063bbd9c3 # v8.3.1
+        uses: super-linter/super-linter@2da136927bd4a73596db63044b504547c62cb854 # v9.0.0
         env:
           VALIDATE_ALL_CODEBASE: true
           VALIDATE_GOOGLE_JAVA_FORMAT: true
           VALIDATE_TERRAFORM_TFLINT: true
-          VALIDATE_TERRAFORM_TERRASCAN: true
+          # Terrascan used to run here as a second Terraform check. super-linter
+          # dropped it in v8.4.0 because it is unmaintained, and v9 ignores
+          # VALIDATE_TERRAFORM_TERRASCAN with a deprecation warning, so keeping
+          # the line would only look like coverage we no longer have. The
+          # replacements super-linter offers are Checkov and Trivy; neither has
+          # ever run against this Terraform, so adopting one is its own change.
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
